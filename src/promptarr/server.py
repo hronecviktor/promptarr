@@ -14,7 +14,7 @@ import httpx
 import uvicorn
 from mcp.server.mcpserver import MCPServer
 
-from promptarr import downloads, radarr, sonarr
+from promptarr import downloads, radarr, sonarr, tmdb
 from promptarr.access import tool_registrar
 from promptarr.config import ConfigError, Settings, load_settings
 
@@ -24,7 +24,8 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 INSTRUCTIONS = """\
 promptarr runs a home media stack: Radarr (movies), Sonarr (TV) and the download clients behind them.
 To add something, look it up first (radarr_lookup, sonarr_lookup) and add it by its TMDB or TVDB id.
-Lookup results that already have an id are in the library. Ask before deleting files.
+To find things to add (someone's filmography, titles like another one, what's trending), use the tmdb_* tools:
+their results say whether each title is already in the library. Ask before deleting files.
 """
 
 
@@ -41,16 +42,18 @@ def build_server(settings: Settings) -> MCPServer:
 
     mcp = MCPServer("promptarr", instructions=INSTRUCTIONS, lifespan=lifespan)
     tool = tool_registrar(mcp, settings.read_only)
-    if settings.radarr:
-        clients.append(radarr.register(tool, settings.radarr).http)
-    if settings.sonarr:
-        clients.append(sonarr.register(tool, settings.sonarr).http)
+    radarr_client = radarr.register(tool, settings.radarr) if settings.radarr else None
+    sonarr_client = sonarr.register(tool, settings.sonarr) if settings.sonarr else None
+    clients.extend(c.http for c in (radarr_client, sonarr_client) if c)
+    if settings.tmdb_token:
+        clients.append(tmdb.register(tool, settings.tmdb_token, radarr_client, sonarr_client).http)
     if download_clients := downloads.build_clients(settings):
         downloads.register(tool, download_clients)
         clients.extend(c.http for c in download_clients.values())
     if not clients:
         raise ConfigError(
-            "Nothing to manage: set RADARR_URL, SONARR_URL, QBITTORRENT_URL, SABNZBD_URL or TRANSMISSION_URL"
+            "Nothing to manage: set RADARR_URL, SONARR_URL, QBITTORRENT_URL, SABNZBD_URL, TRANSMISSION_URL "
+            "or TMDB_TOKEN"
         )
     return mcp
 

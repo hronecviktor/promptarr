@@ -42,6 +42,7 @@ class Settings:
     qbittorrent: QBittorrentSettings | None = None
     sabnzbd: SabnzbdSettings | None = None
     transmission: TransmissionSettings | None = None
+    tmdb_token: str | None = None
     token: str | None = None
     read_only: bool = False
 
@@ -98,6 +99,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         qbittorrent=qbittorrent,
         sabnzbd=sabnzbd,
         transmission=transmission,
+        tmdb_token=_get(env, "TMDB_TOKEN"),
         token=_get(env, "PROMPTARR_TOKEN"),
         read_only=_flag(env, "PROMPTARR_READ_ONLY"),
     )

@@ -11,6 +11,7 @@ from promptarr.config import ArrSettings
 
 Monitor = Literal["all", "future", "missing", "existing", "pilot", "firstSeason", "lastSeason", "none"]
 SeriesType = Literal["standard", "daily", "anime"]
+SortBy = Literal["title", "rating", "added", "year"]
 
 
 def episode_code(e: dict[str, Any]) -> str:
@@ -24,6 +25,10 @@ def series(s: dict[str, Any], *, details: bool = False) -> dict[str, Any]:
         "title": s.get("title"),
         "year": s.get("year"),
         "tvdb_id": s.get("tvdbId"),
+        "imdb_id": s.get("imdbId"),
+        "genres": s.get("genres"),
+        "rating": (s.get("ratings") or {}).get("value") or None,
+        "rating_votes": (s.get("ratings") or {}).get("votes") or None,
         "status": s.get("status"),
         "network": s.get("network"),
         "monitored": s.get("monitored"),
@@ -92,13 +97,13 @@ def register(tool: Tool, settings: ArrSettings) -> ArrClient:
         name="sonarr_lookup",
         annotations=READ,
         description=(
-            "Search TVDB through Sonarr for series to add. Accepts a title or 'tvdb:<id>'. "
-            "Results with an id are already in the library."
+            "Search through Sonarr for series to add, by title, 'tvdb:<id>' or 'tmdb:<id>'. "
+            "Each result has a rating, genres and in_library."
         ),
     )
     async def lookup(term: str, limit: Annotated[int, Field(ge=1, le=50)] = 10) -> list[dict[str, Any]]:
         results = await sonarr.get("/series/lookup", term=term)
-        return [series(s) | {"overview": s.get("overview")} for s in results[:limit]]
+        return [series(s) | {"overview": s.get("overview"), "in_library": bool(s.get("id"))} for s in results[:limit]]
 
     @tool(
         name="sonarr_add",
@@ -131,16 +136,35 @@ def register(tool: Tool, settings: ArrSettings) -> ArrClient:
         }
         return series(await sonarr.post("/series", body))
 
-    @tool(name="sonarr_list", annotations=READ, description="Series in the Sonarr library, sorted by title.")
+    @tool(
+        name="sonarr_list",
+        annotations=READ,
+        description=(
+            "Series in the Sonarr library. Sort by title, rating (highest first), added (newest first) "
+            "or year (newest first)."
+        ),
+    )
     async def list_series(
         query: Annotated[str | None, Field(description="Only titles containing this text")] = None,
+        genre: Annotated[str | None, Field(description="Only series with this genre, e.g. Comedy")] = None,
+        sort_by: SortBy = "title",
         limit: Annotated[int, Field(ge=1, le=1000)] = 50,
         offset: Annotated[int, Field(ge=0)] = 0,
     ) -> dict[str, Any]:
         all_series = await sonarr.get("/series")
         if query:
             all_series = [s for s in all_series if query.casefold() in s.get("title", "").casefold()]
-        all_series.sort(key=lambda s: s.get("sortTitle") or s.get("title", ""))
+        if genre:
+            all_series = [s for s in all_series if genre.casefold() in (g.casefold() for g in s.get("genres", []))]
+        match sort_by:
+            case "title":
+                all_series.sort(key=lambda s: s.get("sortTitle") or s.get("title", ""))
+            case "rating":
+                all_series.sort(key=lambda s: (s.get("ratings") or {}).get("value") or 0, reverse=True)
+            case "added":
+                all_series.sort(key=lambda s: s.get("added") or "", reverse=True)
+            case "year":
+                all_series.sort(key=lambda s: s.get("year") or 0, reverse=True)
         return {"total": len(all_series), "series": [series(s) for s in all_series[offset : offset + limit]]}
 
     @tool(name="sonarr_get", annotations=READ, description="One series in Sonarr, with its seasons, by its Sonarr id.")

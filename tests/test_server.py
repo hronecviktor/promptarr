@@ -36,6 +36,10 @@ async def test_read_only_registers_only_read_tools():
         "sonarr_missing",
         "sonarr_calendar",
         "downloads_list",
+        "tmdb_search",
+        "tmdb_person_credits",
+        "tmdb_recommendations",
+        "tmdb_trending",
     }
 
 

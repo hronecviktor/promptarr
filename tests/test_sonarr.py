@@ -117,3 +117,19 @@ async def test_missing_and_queue_formatting(call, api):
     assert missing["episodes"][0]["episode"] == "S02E01"
     assert missing["episodes"][0]["series"] == "Severance"
     assert queue["items"][0]["episode"] == "S02E01 Hello, Ms. Cobel"
+
+
+async def test_list_by_rating(call, api):
+    api.get(f"{SONARR}/series").respond(
+        json=[
+            {"id": 1, "title": "Blackadder", "ratings": {"value": 8.0, "votes": 44381}, "genres": ["Comedy"]},
+            {"id": 2, "title": "Severance", "ratings": {"value": 8.6, "votes": 418154}, "genres": ["Drama"]},
+        ]
+    )
+
+    result = await call("sonarr_list", sort_by="rating")
+
+    assert [(s["title"], s["rating"], s["rating_votes"]) for s in result["series"]] == [
+        ("Severance", 8.6, 418154),
+        ("Blackadder", 8.0, 44381),
+    ]

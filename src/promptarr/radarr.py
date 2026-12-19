@@ -9,6 +9,33 @@ from promptarr.arr import ArrClient, default_range, quality_name, queue_item, re
 from promptarr.config import ArrSettings
 
 Availability = Literal["announced", "inCinemas", "released"]
+SortBy = Literal["title", "rating", "added", "year"]
+
+RATING_SOURCES = {
+    "imdb": "imdb",
+    "tmdb": "tmdb",
+    "rottenTomatoes": "rotten_tomatoes",
+    "metacritic": "metacritic",
+    "trakt": "trakt",
+}
+
+
+def ratings(m: dict[str, Any]) -> dict[str, Any] | None:
+    """Radarr's ratings by source, leaving out the ones it has no score for."""
+    result: dict[str, Any] = {}
+    for source, key in RATING_SOURCES.items():
+        rating = (m.get("ratings") or {}).get(source) or {}
+        if rating.get("value"):
+            result[key] = round(rating["value"], 1)
+            if rating.get("votes"):
+                result[f"{key}_votes"] = rating["votes"]
+    return result or None
+
+
+def rating_key(m: dict[str, Any]) -> float:
+    """IMDb rating, else TMDB, for sorting; 0 when neither is known."""
+    r = m.get("ratings") or {}
+    return (r.get("imdb") or {}).get("value") or (r.get("tmdb") or {}).get("value") or 0
 
 
 def movie(m: dict[str, Any], *, overview: bool = False) -> dict[str, Any]:
@@ -18,6 +45,8 @@ def movie(m: dict[str, Any], *, overview: bool = False) -> dict[str, Any]:
         "year": m.get("year"),
         "tmdb_id": m.get("tmdbId"),
         "imdb_id": m.get("imdbId"),
+        "genres": m.get("genres"),
+        "ratings": ratings(m),
         "status": m.get("status"),
         "monitored": m.get("monitored"),
         "has_file": m.get("hasFile"),
@@ -58,13 +87,14 @@ def register(tool: Tool, settings: ArrSettings) -> ArrClient:
         name="radarr_lookup",
         annotations=READ,
         description=(
-            "Search TMDB through Radarr for movies to add. Accepts a title, 'tmdb:<id>' or 'imdb:<id>'. "
-            "Results with an id are already in the library."
+            "Search TMDB through Radarr for movies to add, by title, 'tmdb:<id>' or 'imdb:<id>'. "
+            "Each result has IMDb, TMDB, Rotten Tomatoes, Metacritic and Trakt ratings where known, "
+            "and in_library."
         ),
     )
     async def lookup(term: str, limit: Annotated[int, Field(ge=1, le=50)] = 10) -> list[dict[str, Any]]:
         results = await radarr.get("/movie/lookup", term=term)
-        return [movie(m, overview=True) for m in results[:limit]]
+        return [movie(m, overview=True) | {"in_library": bool(m.get("id"))} for m in results[:limit]]
 
     @tool(
         name="radarr_add",
@@ -93,19 +123,38 @@ def register(tool: Tool, settings: ArrSettings) -> ArrClient:
         }
         return movie(await radarr.post("/movie", body))
 
-    @tool(name="radarr_list", annotations=READ, description="Movies in the Radarr library, sorted by title.")
+    @tool(
+        name="radarr_list",
+        annotations=READ,
+        description=(
+            "Movies in the Radarr library. Sort by title, rating (IMDb, else TMDB; highest first), "
+            "added (newest first) or year (newest first)."
+        ),
+    )
     async def list_movies(
         query: Annotated[str | None, Field(description="Only titles containing this text")] = None,
+        genre: Annotated[str | None, Field(description="Only movies with this genre, e.g. Comedy")] = None,
         missing_only: Annotated[bool, Field(description="Only monitored movies without a file")] = False,
+        sort_by: SortBy = "title",
         limit: Annotated[int, Field(ge=1, le=1000)] = 50,
         offset: Annotated[int, Field(ge=0)] = 0,
     ) -> dict[str, Any]:
         movies = await radarr.get("/movie")
         if query:
             movies = [m for m in movies if query.casefold() in m.get("title", "").casefold()]
+        if genre:
+            movies = [m for m in movies if genre.casefold() in (g.casefold() for g in m.get("genres", []))]
         if missing_only:
             movies = [m for m in movies if m.get("monitored") and not m.get("hasFile")]
-        movies.sort(key=lambda m: m.get("sortTitle") or m.get("title", ""))
+        match sort_by:
+            case "title":
+                movies.sort(key=lambda m: m.get("sortTitle") or m.get("title", ""))
+            case "rating":
+                movies.sort(key=rating_key, reverse=True)
+            case "added":
+                movies.sort(key=lambda m: m.get("added") or "", reverse=True)
+            case "year":
+                movies.sort(key=lambda m: m.get("year") or 0, reverse=True)
         return {"total": len(movies), "movies": [movie(m) for m in movies[offset : offset + limit]]}
 
     @tool(name="radarr_get", annotations=READ, description="One movie in the Radarr library, by its Radarr id.")

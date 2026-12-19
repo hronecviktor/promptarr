@@ -19,6 +19,7 @@ ENV = {
     "SABNZBD_URL": "http://sabnzbd:8080",
     "SABNZBD_API_KEY": "sab-key",
     "TRANSMISSION_URL": "http://transmission:9091",
+    "TMDB_TOKEN": "tmdb-token",
 }
 
 

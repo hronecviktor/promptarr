@@ -130,3 +130,58 @@ async def test_add_uses_the_configured_root_folder(api):
 
     assert [body(add, i)["rootFolderPath"] for i in range(2)] == ["/movies2", "/movies"]
     assert not folders.called
+
+
+async def test_lookup_has_ratings_and_library_status(call, api):
+    api.get(f"{RADARR}/movie/lookup").respond(
+        json=[
+            MATRIX
+            | {
+                "id": 12,
+                "genres": ["Action"],
+                "ratings": {
+                    "imdb": {"value": 8.7, "votes": 2000000},
+                    "tmdb": {"value": 8.2, "votes": 25000},
+                    "rottenTomatoes": {"value": 83, "votes": 0},
+                    "metacritic": {"value": 0, "votes": 0},
+                },
+            },
+            {"title": "The Matrix Resurrections", "year": 2021, "tmdbId": 624860},
+        ]
+    )
+
+    result = await call("radarr_lookup", term="matrix")
+
+    assert result[0]["ratings"] == {
+        "imdb": 8.7,
+        "imdb_votes": 2000000,
+        "tmdb": 8.2,
+        "tmdb_votes": 25000,
+        "rotten_tomatoes": 83,
+    }
+    assert result[0]["genres"] == ["Action"]
+    assert [r["in_library"] for r in result] == [True, False]
+    assert result[1]["ratings"] is None
+
+
+async def test_list_by_rating_and_genre(call, api):
+    def m(id, title, imdb, tmdb, genres):
+        return {
+            "id": id,
+            "title": title,
+            "genres": genres,
+            "ratings": {"imdb": {"value": imdb}, "tmdb": {"value": tmdb}},
+        }
+
+    api.get(f"{RADARR}/movie").respond(
+        json=[
+            m(1, "Heat", 8.3, 7.9, ["Crime"]),
+            m(2, "Ronin", 7.2, 6.9, ["Crime"]),
+            m(3, "No IMDb", 0, 9.0, ["Crime"]),
+            m(4, "Up", 8.3, 7.9, ["Animation"]),
+        ]
+    )
+
+    result = await call("radarr_list", genre="crime", sort_by="rating")
+
+    assert [x["title"] for x in result["movies"]] == ["No IMDb", "Heat", "Ronin"]
