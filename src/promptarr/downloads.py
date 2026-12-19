@@ -169,13 +169,13 @@ class Sabnzbd:
 
 
 def _seconds(timeleft: str | None) -> int | None:
-    """SABnzbd reports time left as "H:MM:SS", or "D:HH:MM:SS" past a day."""
+    """SABnzbd reports time left as "H:MM:SS", or "D:HH:MM:SS" past a day; "0:00:00" when it has no estimate."""
     if not timeleft:
         return None
     total = 0
     for part, unit in zip(reversed(timeleft.split(":")), (1, 60, 3600, 86400), strict=False):
         total += int(part) * unit
-    return total
+    return total or None
 
 
 class Transmission:

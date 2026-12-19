@@ -1,4 +1,5 @@
 import json
+import logging
 
 import httpx
 import pytest
@@ -149,6 +150,16 @@ async def test_sabnzbd_queue(call, api):
                         "timeleft": "1:02:03:04",
                         "cat": "movies",
                     },
+                    {
+                        "nzo_id": "SABnzbd_nzo_2",
+                        "filename": "Heat.1995",
+                        "status": "Paused",
+                        "percentage": "0",
+                        "mb": "1000",
+                        "mbleft": "1000",
+                        "timeleft": "0:00:00",
+                        "cat": "movies",
+                    },
                 ],
             }
         }
@@ -161,6 +172,7 @@ async def test_sabnzbd_queue(call, api):
     assert sab["download_speed"] == 2048
     assert sab["items"][0]["eta_seconds"] == 93784
     assert sab["items"][0]["size_left"] == 600 * 1024**2
+    assert sab["items"][1]["eta_seconds"] is None
 
 
 async def test_sabnzbd_error_status(call, api):
@@ -173,3 +185,12 @@ async def test_sabnzbd_error_status(call, api):
 async def test_unknown_client(call, api):
     with pytest.raises(ToolFailed, match="Unknown download client 'deluge'"):
         await call("downloads_pause", client="deluge", ids=["abc"])
+
+
+async def test_api_keys_stay_out_of_the_logs(call, api, caplog):
+    caplog.set_level(logging.DEBUG)
+    api.get(SAB).respond(json={"queue": {"slots": []}})
+
+    await call("downloads_list", client="sabnzbd")
+
+    assert "sab-key" not in caplog.text

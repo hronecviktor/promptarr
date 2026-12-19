@@ -3,6 +3,7 @@
 import argparse
 import hmac
 import json
+import logging
 import os
 import sys
 from collections.abc import AsyncIterator
@@ -16,6 +17,9 @@ from mcp.server.mcpserver import MCPServer
 from promptarr import downloads, radarr, sonarr
 from promptarr.access import tool_registrar
 from promptarr.config import ConfigError, Settings, load_settings
+
+# httpx logs every request URL at INFO, and SABnzbd sends its API key in the URL.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 INSTRUCTIONS = """\
 promptarr runs a home media stack: Radarr (movies), Sonarr (TV) and the download clients behind them.
