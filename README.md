@@ -12,6 +12,7 @@ Configure each service you have with environment variables. Only configured serv
 |---|---|
 | `RADARR_URL`, `RADARR_API_KEY` | e.g. `http://radarr:7878`. The key is under Settings → General. |
 | `SONARR_URL`, `SONARR_API_KEY` | e.g. `http://sonarr:8989` |
+| `RADARR_ROOT_FOLDER`, `SONARR_ROOT_FOLDER` | Optional. Where new movies and series go unless asked otherwise, e.g. `/data/movies`. |
 | `QBITTORRENT_URL`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | Web UI address. Leave out the login if the Web UI skips auth for your network. |
 | `SABNZBD_URL`, `SABNZBD_API_KEY` | |
 | `TRANSMISSION_URL`, `TRANSMISSION_USERNAME`, `TRANSMISSION_PASSWORD` | e.g. `http://transmission:9091` (`/transmission/rpc` is added unless the URL ends in `/rpc`) |

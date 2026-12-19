@@ -12,6 +12,7 @@ from dataclasses import dataclass
 class ArrSettings:
     url: str
     api_key: str
+    root_folder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,11 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         url = _get(env, f"{prefix}_URL")
         if url is None:
             return None
-        return ArrSettings(url.rstrip("/"), _require(env, f"{prefix}_API_KEY", f"{prefix}_URL"))
+        return ArrSettings(
+            url.rstrip("/"),
+            _require(env, f"{prefix}_API_KEY", f"{prefix}_URL"),
+            _get(env, f"{prefix}_ROOT_FOLDER"),
+        )
 
     qbittorrent = None
     if url := _get(env, "QBITTORRENT_URL"):

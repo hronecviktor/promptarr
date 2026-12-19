@@ -16,6 +16,7 @@ from promptarr.config import ArrSettings
 class ArrClient:
     def __init__(self, name: str, settings: ArrSettings):
         self.name = name
+        self.default_root_folder = settings.root_folder
         self.http = httpx.AsyncClient(
             base_url=f"{settings.url}/api/v3",
             headers={"X-Api-Key": settings.api_key},
@@ -47,6 +48,8 @@ class ArrClient:
     async def resolve_root_folder(self, path: str | None) -> str:
         if path is not None:
             return path
+        if self.default_root_folder is not None:
+            return self.default_root_folder
         folders = await self.get("/rootfolder")
         return _only(self.name, "root folder", "root_folder", [(f["path"], f["path"]) for f in folders])
 

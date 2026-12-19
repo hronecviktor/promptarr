@@ -1,6 +1,9 @@
 import pytest
+from mcp.client import Client
 
-from tests.conftest import ToolFailed, body
+from promptarr.config import load_settings
+from promptarr.server import build_server
+from tests.conftest import ENV, ToolFailed, body
 
 pytestmark = pytest.mark.anyio
 
@@ -112,3 +115,18 @@ async def test_search_starts_a_command(call, api):
 
     assert body(command) == {"name": "MoviesSearch", "movieIds": [12]}
     assert result == {"command": "MoviesSearch", "command_id": 55, "status": "queued"}
+
+
+async def test_add_uses_the_configured_root_folder(api):
+    api.get(f"{RADARR}/movie/lookup/tmdb").respond(json=MATRIX)
+    api.get(f"{RADARR}/qualityprofile").respond(json=[{"id": 4, "name": "HD-1080p"}])
+    folders = api.get(f"{RADARR}/rootfolder").respond(json=[{"path": "/movies"}, {"path": "/movies2"}])
+    add = api.post(f"{RADARR}/movie").respond(json=MATRIX | {"id": 12})
+    server = build_server(load_settings(ENV | {"RADARR_ROOT_FOLDER": "/movies2"}))
+
+    async with Client(server) as client:
+        await client.call_tool("radarr_add", {"tmdb_id": 603})
+        await client.call_tool("radarr_add", {"tmdb_id": 603, "root_folder": "/movies"})
+
+    assert [body(add, i)["rootFolderPath"] for i in range(2)] == ["/movies2", "/movies"]
+    assert not folders.called

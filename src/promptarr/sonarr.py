@@ -104,8 +104,9 @@ def register(tool: Tool, settings: ArrSettings) -> ArrClient:
         name="sonarr_add",
         annotations=WRITE,
         description=(
-            "Add a series to Sonarr by TVDB id. When Sonarr has one quality profile or root folder it is used; "
-            "otherwise pick one with sonarr_add_options."
+            "Add a series to Sonarr by TVDB id. Without root_folder it goes to the configured default "
+            "root folder. When Sonarr has only one quality profile or root folder, that one is used; otherwise pick "
+            "with sonarr_add_options."
         ),
     )
     async def add(

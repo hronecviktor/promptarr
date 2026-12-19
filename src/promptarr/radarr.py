@@ -70,8 +70,9 @@ def register(tool: Tool, settings: ArrSettings) -> ArrClient:
         name="radarr_add",
         annotations=WRITE,
         description=(
-            "Add a movie to Radarr by TMDB id. When Radarr has one quality profile or root folder it is used; "
-            "otherwise pick one with radarr_add_options."
+            "Add a movie to Radarr by TMDB id. Without root_folder it goes to the configured default "
+            "root folder. When Radarr has only one quality profile or root folder, that one is used; otherwise pick "
+            "with radarr_add_options."
         ),
     )
     async def add(
