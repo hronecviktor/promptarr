@@ -1,0 +1,114 @@
+import pytest
+
+from tests.conftest import ToolFailed, body
+
+pytestmark = pytest.mark.anyio
+
+RADARR = "http://radarr:7878/api/v3"
+MATRIX = {"title": "The Matrix", "year": 1999, "tmdbId": 603, "images": [], "overview": "Neo..."}
+
+
+async def test_add_uses_the_only_profile_and_root_folder(call, api):
+    api.get(f"{RADARR}/movie/lookup/tmdb", params={"tmdbId": "603"}).respond(json=MATRIX)
+    api.get(f"{RADARR}/qualityprofile").respond(json=[{"id": 4, "name": "HD-1080p"}])
+    api.get(f"{RADARR}/rootfolder").respond(json=[{"path": "/movies", "freeSpace": 1}])
+    add = api.post(f"{RADARR}/movie").respond(json=MATRIX | {"id": 12, "monitored": True})
+
+    result = await call("radarr_add", tmdb_id=603)
+
+    assert result["id"] == 12
+    sent = body(add)
+    assert sent["tmdbId"] == 603
+    assert sent["qualityProfileId"] == 4
+    assert sent["rootFolderPath"] == "/movies"
+    assert sent["addOptions"] == {"searchForMovie": True, "monitor": "movieOnly"}
+    assert add.calls.last.request.headers["X-Api-Key"] == "radarr-key"
+
+
+async def test_add_asks_for_a_profile_when_there_are_several(call, api):
+    api.get(f"{RADARR}/movie/lookup/tmdb").respond(json=MATRIX)
+    api.get(f"{RADARR}/qualityprofile").respond(json=[{"id": 4, "name": "HD"}, {"id": 5, "name": "4K"}])
+    add = api.post(f"{RADARR}/movie")
+
+    with pytest.raises(ToolFailed, match=r"quality_profile_id as one of: 4 \(HD\), 5 \(4K\)"):
+        await call("radarr_add", tmdb_id=603)
+    assert not add.called
+
+
+async def test_api_errors_reach_the_model(call, api):
+    api.get(f"{RADARR}/movie/99").respond(404, json={"message": "NotFound"})
+
+    with pytest.raises(ToolFailed, match="Radarr: GET /api/v3/movie/99 returned 404"):
+        await call("radarr_get", movie_id=99)
+
+
+async def test_list_filters_missing_movies_and_pages(call, api):
+    api.get(f"{RADARR}/movie").respond(
+        json=[
+            {"id": 1, "title": "Zodiac", "monitored": True, "hasFile": False},
+            {"id": 2, "title": "Alien", "monitored": True, "hasFile": False},
+            {"id": 3, "title": "Heat", "monitored": True, "hasFile": True},
+            {"id": 4, "title": "Brazil", "monitored": False, "hasFile": False},
+        ]
+    )
+
+    result = await call("radarr_list", missing_only=True, limit=1)
+
+    assert result["total"] == 2
+    assert [m["title"] for m in result["movies"]] == ["Alien"]
+
+
+async def test_edit_changes_only_given_fields(call, api):
+    api.get(f"{RADARR}/movie/12").respond(json=MATRIX | {"id": 12, "monitored": True, "qualityProfileId": 4})
+    put = api.put(f"{RADARR}/movie/12").respond(json=MATRIX | {"id": 12, "monitored": False})
+
+    await call("radarr_edit", movie_id=12, monitored=False)
+
+    assert body(put) == MATRIX | {"id": 12, "monitored": False, "qualityProfileId": 4}
+
+
+async def test_delete_passes_options(call, api):
+    delete = api.delete(f"{RADARR}/movie/12").respond(200)
+
+    await call("radarr_delete", movie_id=12, delete_files=True)
+
+    assert dict(delete.calls.last.request.url.params) == {"deleteFiles": "true", "addImportExclusion": "false"}
+
+
+async def test_queue_and_remove(call, api):
+    api.get(f"{RADARR}/queue").respond(
+        json={
+            "totalRecords": 1,
+            "records": [
+                {
+                    "id": 7,
+                    "movieId": 12,
+                    "title": "The.Matrix.1999.1080p",
+                    "status": "warning",
+                    "trackedDownloadState": "importPending",
+                    "statusMessages": [{"messages": ["No files found"]}],
+                    "quality": {"quality": {"name": "Bluray-1080p"}},
+                    "movie": MATRIX,
+                }
+            ],
+        }
+    )
+    remove = api.delete(f"{RADARR}/queue/7").respond(200)
+
+    queue = await call("radarr_queue")
+    await call("radarr_queue_remove", queue_id=7, blocklist=True)
+
+    item = queue["items"][0]
+    assert item["movie"] == "The Matrix (1999)"
+    assert item["quality"] == "Bluray-1080p"
+    assert item["messages"] == ["No files found"]
+    assert dict(remove.calls.last.request.url.params) == {"removeFromClient": "true", "blocklist": "true"}
+
+
+async def test_search_starts_a_command(call, api):
+    command = api.post(f"{RADARR}/command").respond(json={"id": 55, "status": "queued"})
+
+    result = await call("radarr_search", movie_ids=[12])
+
+    assert body(command) == {"name": "MoviesSearch", "movieIds": [12]}
+    assert result == {"command": "MoviesSearch", "command_id": 55, "status": "queued"}
