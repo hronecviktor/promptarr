@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Promptarr</title>
+  <path id="bubble" fill="#E9EDF1" stroke="#24292F" stroke-width="8" stroke-linejoin="round"
+        d="M32 234a224 224 0 1 1 128 202.386C113 414.09 117 479 32 502Z"/>
+  <circle id="face" fill="#24292F" cx="256" cy="234" r="192"/>
+  <path id="fold" fill="#24292F" d="M64 450C64 346 96 363.327 160 400.277C99 377 114 419 64 450Z"/>
+  <path id="chevron" fill="#A481FF" d="M144 118 318 234 144 350V286L222 234 144 182Z"/>
+  <path id="cursor" fill="#E9EDF1" d="M298 286H385V334H226Z"/>
+</svg>
