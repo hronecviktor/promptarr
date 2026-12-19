@@ -19,9 +19,23 @@ Configure each service you have with environment variables. Only configured serv
 | `PROMPTARR_TOKEN` | Required for the HTTP transport: clients send `Authorization: Bearer <token>`. |
 | `PROMPTARR_TRANSPORT`, `PROMPTARR_HOST`, `PROMPTARR_PORT` | Defaults for `--transport` (`stdio` or `http`), `--host` (`127.0.0.1`) and `--port` (`8000`). |
 
-### stdio (Claude Desktop, Claude Code)
+### stdio (Claude Code, Claude Desktop)
 
-The client starts promptarr itself with [uv](https://docs.astral.sh/uv/):
+The client starts promptarr itself with [uv](https://docs.astral.sh/uv/).
+
+Claude Code:
+
+```sh
+claude mcp add promptarr --scope user \
+  -e RADARR_URL=http://192.168.1.10:7878 -e RADARR_API_KEY=... \
+  -e SONARR_URL=http://192.168.1.10:8989 -e SONARR_API_KEY=... \
+  -e QBITTORRENT_URL=http://192.168.1.10:8080 -e QBITTORRENT_USERNAME=admin -e QBITTORRENT_PASSWORD=... \
+  -- uvx --from git+https://github.com/hronecviktor/promptarr promptarr
+```
+
+Leave out the services you don't have. `--scope user` makes it available in every project; without it, it's added to the current project only. Add `--read-only` at the end to only allow tools that look.
+
+Claude Desktop, in `claude_desktop_config.json`:
 
 ```json
 {
@@ -40,8 +54,6 @@ The client starts promptarr itself with [uv](https://docs.astral.sh/uv/):
 }
 ```
 
-For Claude Code: `claude mcp add promptarr -e RADARR_URL=... -e RADARR_API_KEY=... -- uvx --from git+https://github.com/hronecviktor/promptarr promptarr`
-
 ### HTTP (next to the stack, in Docker)
 
 ```yaml
@@ -57,7 +69,14 @@ services:
       - "8000:8000"
 ```
 
-Clients connect to `http://<host>:8000/mcp` with the bearer token. Anyone who has the token can delete your library, so don't expose the port to the internet without TLS in front of it, or run it with `PROMPTARR_READ_ONLY=true`.
+Clients connect to `http://<host>:8000/mcp` with the bearer token. In Claude Code:
+
+```sh
+claude mcp add --transport http promptarr http://<host>:8000/mcp --scope user \
+  --header "Authorization: Bearer change-me"
+```
+
+Anyone who has the token can delete your library, so don't expose the port to the internet without TLS in front of it, or run it with `PROMPTARR_READ_ONLY=true`.
 
 ## Tools
 
